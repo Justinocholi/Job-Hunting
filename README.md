@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`. The default workspace opens with labeled sample jobs and needs no API keys. Preferences and activity persist in this browser.
+Open `http://localhost:3000`. The default workspace loads active entry-level jobs posted in the past 30 days from [Simplify and Coder Quad](https://github.com/SimplifyJobs/New-Grad-Positions). No key is required. Preferences and activity persist in this browser.
 
 ```sh
 npm run typecheck
@@ -22,21 +22,23 @@ npm run build
 npm start
 ```
 
-Set `JOBPILOT_CHROMIUM_PATH` to use an installed Chromium executable. For end-to-end tests against an existing server, set `JOBPILOT_TEST_URL`. The browser tests expect an instance with no configured job feeds.
+Set `JOBPILOT_CHROMIUM_PATH` to use an installed Chromium executable. For end-to-end tests against an existing server, set `JOBPILOT_TEST_URL`. Run `JOBPILOT_LIVE=1 npm run test:e2e` to include the live Simplify integration check. The remaining browser checks use isolated feed responses.
 
 ## Search and match
 
 1. Add a text-based PDF or DOCX under 5 MB. For a scanned PDF, run OCR and export a text-based copy first. Name each resume and choose the one to use for matching.
 2. Download the CSV template from **Discover Jobs → Import CSV**. Provide `title`, `company`, `location`, `url`, and `posted` (YYYY-MM-DD). The template includes optional fields such as `mode`, `expires`, `salary_min`, `salary_max`, `currency`, `experience`, `industry`, `countries`, and `skills`. Separate multiple allowed countries or skills with `|` or `;`. Annual salaries use plain numbers with no symbols or separators. Eligibility accepts `Worldwide`, `Restricted`, or `Unclear`.
 3. Set your country in **Settings**. Supported country codes and aliases include `NG` and `Nigeria`. Use the same country spelling in settings and the CSV for other locations.
-4. Open a job to see location eligibility, matched skills, and missing terms. Compatibility is the percentage of listed or recognized skills found in your active resume. The score does not infer experience duration or seniority. The default ranking prioritizes eligible roles, then compatibility and posting date. Eligibility uses explicit listing statements or allowed countries. Ask the employer about unclear locations, work authorization, or sponsorship.
+4. Open a job to see location eligibility, matched skills, and missing terms. Compatibility is the percentage of listed or recognized skills found in your active resume. The score does not infer experience duration or seniority. The default ranking prioritizes eligible roles, then compatibility, title words in your resume and posting date. The Simplify list has no full descriptions. Open a role and paste the employer’s requirements into **Job requirements** for a skill score. Requirements are saved locally. Confirm availability at the linked employer page. Eligibility uses explicit listing statements or allowed countries. Ask the employer about unclear locations, work authorization, or sponsorship.
 5. Save the job, change its tracker status, or add an interview time. The dashboard reflects current activity. Use **AI Assistant** to review, edit, and download plain-text resume and cover letter drafts. Verify the content before applying on the employer’s site.
 
 ## Optional services
 
 Copy `.env.example` to `.env.local` and set only the values for services you intend to use.
 
-### Authorized job feeds
+### Job feeds
+
+The server reads public listing metadata from `raw.githubusercontent.com` with a 15-minute cache. The app checks again every 30 minutes while visible. Failed refreshes keep existing data and show a retry action. Set `PUBLIC_JOB_FEED=off` to disable the default source. The list focuses on early-career technology positions, many in North America. A remote position alone provides no evidence of worldwide eligibility.
 
 Set `AUTHORIZED_JOB_BOARDS` to explicitly authorized Greenhouse Job Board or Lever Postings feeds using the format in the example file. Confirm that your use fits the employer’s and provider’s terms. JobPilot refreshes configured feeds when a workspace opens and offers a manual refresh. It normalizes locations, dates, salary data where present, and recognizable skills. Successful refreshes retire postings that disappear from their source while preserving tracked entries. CSV expiration is enforced from an explicit `expires` date. Hosted Cloud use may require environment access to `boards-api.greenhouse.io` or `api.lever.co`, depending on the providers configured.
 

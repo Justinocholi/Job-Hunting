@@ -53,7 +53,12 @@ export function Assistant({jobs,resumes,activeResumeId,initialJob,localAI,onUplo
   const [useAI,setUseAI]=useState(false), [busy,setBusy]=useState(false), [message,setMessage]=useState("");
   const [draft,setDraft]=useState<ReturnType<typeof applicationDraft>>();
   const [document,setDocument]=useState<"resume"|"coverLetter">("resume");
+  useEffect(()=>{
+    if(!resumeId && activeResumeId)setResumeId(activeResumeId);
+    if(!jobId && jobs.length)setJobId(jobs[0].id);
+  },[activeResumeId,resumeId,jobId,jobs]);
   if(!resumes.length) return <EmptyState title="Upload a resume to get started" body="JobPilot uses your resume to create grounded application drafts." action="Upload resume" onAction={onUpload}/>;
+  if(!jobs.length) return <EmptyState title="Choose a vacancy first" body="Open Discover Jobs to import or find a role."/>;
   async function generate(event:FormEvent) {
     event.preventDefault();
     const job=jobs.find((item)=>item.id===jobId), resume=resumes.find((item)=>item.id===resumeId);

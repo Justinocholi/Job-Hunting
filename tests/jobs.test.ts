@@ -44,6 +44,8 @@ test("CSV validates URLs, reports bad rows and deduplicates or excludes expired 
   assert.equal(parsed.jobs.length,3);
   assert.equal(mergeJobs([],parsed.jobs,now).added,1);
   assert.equal(isOpen(parsed.jobs[2],now),false);
+  const reopened = {...parsed.jobs[2],id:"new",expires:"2026-07-31"};
+  assert.equal(mergeJobs([parsed.jobs[2]],[reopened],now).added,1);
   assert.equal(assessEligibility(parsed.jobs[0],"Ghana").status,"Eligible");
 });
 
@@ -84,4 +86,15 @@ test("LocalAI can select real evidence but cannot add model-authored statements"
   });
   context.mock.method(globalThis,"fetch",async ()=>Response.json({choices:[{message:{content:'[0, 99, "invented", 0]'}}]}));
   assert.deepEqual(await selectEvidence(job,resume),["Built a React component library."]);
+});
+
+test("public openings exclude hidden, inactive and stale listings and honor country limits",async ()=>{
+  const {recentOpenings}=await import("../lib/openings");
+  const recent={id:"123",active:true,is_visible:true,date_posted:now.getTime()/1000-3600,
+    company_name:"Studio",title:"Developer",locations:["Remote in USA"],category:"Software",url:"https://example.com/123"};
+  const vacancies=recentOpenings([recent,{...recent,active:false},{...recent,is_visible:false},
+    {...recent,date_posted:1},{...recent,url:"javascript:void(0)"}],now.getTime());
+  assert.equal(vacancies.length,1);
+  assert.equal(assessEligibility(vacancies[0],"Nigeria").status,"Restricted");
+  assert.equal(matchJob(vacancies[0],resume).score,null);
 });

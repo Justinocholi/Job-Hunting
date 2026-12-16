@@ -151,11 +151,7 @@ svg {flex:none}
 .section-title>svg {color:var(--primary)}
 .section-title h2 {font-size:20px;letter-spacing:-.45px;font-weight:730}
 .section-intro p {font-size:12px;color:var(--muted);margin-top:3px}
-.sample-notice {display:flex;align-items:center;gap:6px;min-height:21px;margin-bottom:7px;color:var(--faint);font-size:11px}
-.sample-notice>span:first-child {width:6px;height:6px;background:#2a9b73;border-radius:50%}
-.sample-divider {height:11px;width:1px;background:var(--line);margin:0 3px}
-.sample-notice button {color:var(--accent-text);font-weight:650}
-.sample-notice button:hover,.details-link:hover,.card-apply:hover {text-decoration:underline}
+.details-link:hover,.card-apply:hover {text-decoration:underline}
 .job-list {display:grid;gap:10px}
 .job-card {min-width:0}
 .job-main,.job-footer {padding:12px 14px;display:flex}

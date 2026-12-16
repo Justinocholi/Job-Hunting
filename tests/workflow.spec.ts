@@ -2,10 +2,11 @@ import { expect, test } from "@playwright/test";
 import { csvTemplate } from "../lib/csv";
 
 test("desktop workflow imports a job, matches a PDF, tracks, schedules and downloads drafts",async ({page})=>{
+  await page.route("**/api/discovery",route=>route.fulfill({json:{configured:true,boards:[],unavailable:[]}}));
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-theme","light");
   await expect(page.getByRole("heading",{name:"Job search dashboard"})).toBeVisible();
-  await expect(page.getByRole("heading",{name:"Recommended jobs"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Recent openings"})).toBeVisible();
   await page.getByRole("button",{name:"Upload resume",exact:true}).first().click();
   let dialog=page.getByRole("dialog");
   await dialog.getByLabel("Resume name").fill("Design profile");
@@ -70,6 +71,11 @@ test("desktop workflow imports a job, matches a PDF, tracks, schedules and downl
 });
 
 test("mobile navigation, search, dark mode and location preferences work without overflow",async ({page})=>{
+  await page.route("**/api/discovery",route=>route.fulfill({json:{configured:true,boards:[{prefix:"test-",jobs:[{
+    id:"test-one",title:"Growth Designer",company:"Studio",mode:"Hybrid",location:"NYC",countries:["US"],
+    eligibility:"Restricted",posted:new Date().toISOString().slice(0,10),url:"https://example.com/job",
+    type:"Full-time",industry:"Design",salary:"",experience:"Senior",skills:[],description:"",
+  }]}],unavailable:[]}}));
   await page.setViewportSize({width:390,height:844});
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-theme","light");
@@ -83,17 +89,52 @@ test("mobile navigation, search, dark mode and location preferences work without
   await page.getByLabel("Country").fill("United States");
   await page.getByRole("button",{name:"Save preferences"}).click();
   await expect(page.getByText("Preferences saved.")).toBeVisible();
-  await page.getByLabel("Search jobs",{exact:true}).fill("Notion");
+  await page.getByLabel("Search jobs",{exact:true}).fill("Studio");
   await page.getByLabel("Search jobs",{exact:true}).press("Enter");
-  await expect(page.getByRole("button",{name:"Product Designer, Growth",exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Growth Designer",exact:true})).toBeVisible();
   await expect(page.getByText("Eligible",{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
 });
 
-test("document API rejects unsupported files and discovery is idle without authorized boards",async ({request})=>{
+test("document API rejects unsupported files",async ({request})=>{
   const bad=await request.post("/api/resumes",{multipart:{resume:{name:"resume.pdf",mimeType:"application/pdf",buffer:Buffer.from("Not a PDF")}}});
   expect(bad.status()).toBe(415);
-  const discovery=await request.get("/api/discovery");
-  expect(discovery.ok()).toBe(true);
-  expect(await discovery.json()).toEqual({boards:[],unavailable:[],configured:false});
+});
+
+test("a feed failure shows recovery actions and no example listings",async ({page})=>{
+  await page.route("**/api/discovery",route=>route.fulfill({status:502,json:{unavailable:["Simplify"]}}));
+  await page.goto("/");
+  await expect(page.getByRole("button",{name:"Retry"})).toBeVisible();
+  await expect(page.getByText("No open jobs yet")).toBeVisible();
+  await expect(page.locator(".job-card")).toHaveCount(0);
+});
+
+test("live feed opens real application links and preserves requirements and tracking",async ({page})=>{
+  test.skip(process.env.JOBPILOT_LIVE !== "1","Opt in to the external feed check");
+  test.setTimeout(60000);
+  await page.goto("/");
+  const card=page.locator(".job-card").first();
+  await expect(card).toBeVisible({timeout:30000});
+  await expect(card).toContainText("via Simplify");
+  const link=await card.getByRole("link",{name:"Apply"}).getAttribute("href");
+  expect(link).toMatch(/^https:\/\//);
+  await expect(card).toContainText("No score");
+  await card.getByText("View details").click();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog.getByRole("link",{name:"Apply on website"})).toHaveAttribute("href",link!);
+  await dialog.getByLabel("Job requirements").fill("React, Figma and Docker");
+  await dialog.getByRole("button",{name:"Save requirements"}).click();
+  await dialog.getByLabel("Tracker status").selectOption("Saved");
+  await dialog.getByRole("button",{name:"Close dialog"}).click();
+  await page.getByRole("button",{name:"Upload resume",exact:true}).first().click();
+  await dialog.locator('input[type="file"]').setInputFiles("tests/fixtures/resume.pdf");
+  await dialog.getByRole("button",{name:"Upload resume"}).click();
+  await expect(dialog).toBeHidden();
+  const refreshed=page.waitForResponse("**/api/discovery");
+  await page.reload();
+  await refreshed;
+  await page.getByRole("button",{name:"My Applications",exact:true}).click();
+  await page.locator(".tracker-row .job-title").click();
+  await expect(dialog.getByLabel("Job requirements")).toHaveValue("React, Figma and Docker");
+  await expect(dialog.getByText("67% skill match")).toBeVisible();
 });

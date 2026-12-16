@@ -12,7 +12,7 @@ export const jobSchema = z.object({
   posted: z.iso.date(), experience: z.string(), industry: z.string(), type: z.string(),
   description: z.string().max(30000), url: z.url({ protocol: /^https?$/ }),
   eligibility: z.enum(eligibilityTypes), countries: z.array(z.string().trim().min(1).max(100)).max(250), skills: z.array(z.string().trim().min(1).max(150)).max(100),
-  expires: z.iso.date().optional(), brand: z.string().optional(), sampleScore: z.number().optional(),
+  expires: z.iso.date().optional(), brand: z.string().optional(), provider: z.literal("simplify").optional(),
 });
 export type Job = z.infer<typeof jobSchema>;
 export const resumeSchema = z.object({
@@ -99,11 +99,11 @@ function matchesResume(resume: Resume, skill: string) {
 }
 
 export function matchJob(job: Job, resume?: Resume) {
-  const skills = Array.from(new Map((job.skills.length ? job.skills : extractSkills(job.description)).map((item) => [item.toLowerCase(), item])).values());
+  const skills = Array.from(new Map((job.skills.length || !job.description ? job.skills : extractSkills(job.description)).map((item) => [item.toLowerCase(), item])).values());
   const matching = resume ? skills.filter((skill) => matchesResume(resume, skill)) : [];
   const missing = resume ? skills.filter((skill) => !matching.includes(skill)) : [];
-  const score = resume && skills.length ? Math.round(matching.length / skills.length * 100) : !resume ? job.sampleScore ?? null : null;
-  return { matching, missing, score, skills, sample: !resume && job.sampleScore != null };
+  const score = resume && skills.length ? Math.round(matching.length / skills.length * 100) : null;
+  return { matching, missing, score, skills };
 }
 
 export function isOpen(job: Job, now = new Date()) {
@@ -128,7 +128,9 @@ export function mergeJobs(current: Job[], incoming: Job[], now = new Date()) {
   const links = new Set<string>();
   const jobs: Job[] = [];
   // Existing listings stay available to the tracker after they expire.
-  for (const job of [...current, ...incoming.filter((item) => isOpen(item, now))]) {
+  const archived = current.filter((job) => !isOpen(job, now));
+  for (const job of [...current, ...incoming]) {
+    if (!isOpen(job, now)) continue;
     const identity = jobIdentity(job);
     const link = linkIdentity(job.url);
     if (identities.has(identity) || links.has(link)) continue;
@@ -136,6 +138,7 @@ export function mergeJobs(current: Job[], incoming: Job[], now = new Date()) {
     links.add(link);
     jobs.push(job);
   }
+  jobs.push(...archived);
   return {jobs, added: jobs.length - current.length};
 }
 
@@ -158,6 +161,10 @@ export function filterJobs(jobs: Job[], filters: Filters, country: string, now =
 
 export function rankJobs(jobs: Job[], country: string, resume?: Resume) {
   const order = {Eligible: 0, Unclear: 1, Restricted: 2};
-  return jobs.map((job) => ({job, match: matchJob(job, resume), eligibility: assessEligibility(job, country)}))
-    .sort((a, b) => order[a.eligibility.status] - order[b.eligibility.status] || (b.match.score ?? -1) - (a.match.score ?? -1) || b.job.posted.localeCompare(a.job.posted));
+  const terms = new Set(resume?.text.toLowerCase().match(/[a-z0-9]{3,}/g));
+  function relevantTerms(job: Job) {
+    return job.title.toLowerCase().match(/[a-z0-9]{3,}/g)?.filter((term) => terms.has(term) && !["and","for","the","with"].includes(term)).length ?? 0;
+  }
+  return jobs.map((job) => ({job, relevance: relevantTerms(job), match: matchJob(job, resume), eligibility: assessEligibility(job, country)}))
+    .sort((a, b) => order[a.eligibility.status] - order[b.eligibility.status] || (b.match.score ?? -1) - (a.match.score ?? -1) || b.relevance - a.relevance || b.job.posted.localeCompare(a.job.posted));
 }

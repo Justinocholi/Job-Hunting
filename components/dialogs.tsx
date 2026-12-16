@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowUpRight, Download, FileText, Globe2, Sparkles, Upload, X } from "lucide-react";
-import { assessEligibility, matchJob, statuses, type Job, type Resume, type Status } from "@/lib/jobs";
+import { extractSkills, isOpen, assessEligibility, matchJob, statuses, type Job, type Resume, type Status } from "@/lib/jobs";
 import { csvTemplate, parseJobsCsv } from "@/lib/csv";
 import { BrandMark, EligibilityBadge } from "./dashboard";
 import { Button } from "./ui/button";
@@ -80,24 +80,29 @@ export function ImportJobs({onClose,onImport}: {onClose:()=>void;onImport:(jobs:
   </Modal>;
 }
 
-export function JobDetails({job,resume,country,status,onStatus,onClose,onAssist}: {
-  job:Job;resume?:Resume;country:string;status?:Status;onStatus:(status:Status|null)=>void;onClose:()=>void;onAssist:()=>void;
+export function JobDetails({job,resume,country,status,onEdit,onStatus,onClose,onAssist}: {
+  job:Job;resume?:Resume;country:string;status?:Status;onEdit:(job:Job)=>void;onStatus:(status:Status|null)=>void;onClose:()=>void;onAssist:()=>void;
 }) {
   const eligibility=assessEligibility(job,country), match=matchJob(job,resume);
-  const demo=job.id.startsWith("demo-");
+  const [description,setDescription]=useState(job.description);
   return <Modal title="Job details" onClose={onClose}>
     <div className="detail-heading"><BrandMark brand={job.brand} company={job.company}/><div><h3>{job.title}</h3><p>{job.company} · {job.location} · {job.mode}</p></div></div>
     <div className="detail-meta"><span>{job.type}</span>{job.salary && <span>{job.salary}</span>}<span>Posted {job.posted}</span></div>
-    {demo && <p className="notice">Sample listing. The link opens the company’s careers page.</p>}
+    {!isOpen(job) && <p className="notice">This listing is archived.</p>}
+    {job.provider==="simplify" && <div className="stack-form">
+      <p className="muted">Source <a className="details-link" href="https://github.com/SimplifyJobs/New-Grad-Positions" target="_blank" rel="noreferrer">Simplify and Coder Quad</a>. The feed provides titles and locations. Paste the employer’s requirements to calculate a skill match.</p>
+      <label>Job requirements<textarea rows={4} maxLength={30000} value={description} onChange={(event)=>setDescription(event.target.value)}/></label>
+      <Button disabled={description.trim()===job.description} onClick={()=>onEdit({...job,description:description.trim(),skills:extractSkills(description)})}>Save requirements</Button>
+    </div>}
     <div className="detail-block"><h4><Globe2 size={16}/> Location eligibility</h4><EligibilityBadge status={eligibility.status}/><p>{eligibility.reason}</p></div>
     <div className="detail-block"><h4><Sparkles size={16}/> Skill compatibility</h4>
-      {match.score!==null && <strong>{match.score}% {match.sample?"sample match":"skill match"}</strong>}
+      {match.score!==null && <strong>{match.score}% skill match</strong>}
       <p>{resume ? match.skills.length ? `${match.matching.length} of ${match.skills.length} listing skills appear in your resume.` : "This listing has no recognizable skill requirements to score." : "Upload a resume to see how your skills compare."}</p>
       {match.matching.length>0 && <div className="tag-row"><strong>Matching</strong>{match.matching.map((skill)=><span className="tag tag-green" key={skill}>{skill}</span>)}</div>}
       {match.missing.length>0 && <div className="tag-row"><strong>Missing</strong>{match.missing.map((skill)=><span className="tag" key={skill}>{skill}</span>)}</div>}
     </div>
-    {job.description && <div className="detail-block"><h4><FileText size={16}/> About the role</h4><p className="pre-line">{job.description}</p></div>}
+    {job.provider!=="simplify" && job.description && <div className="detail-block"><h4><FileText size={16}/> About the role</h4><p className="pre-line">{job.description}</p></div>}
     <label className="inline-field">Tracker status <select aria-label="Tracker status" value={status??""} onChange={(event)=>onStatus((event.target.value||null) as Status|null)}><option value="">Untracked</option>{statuses.map((item)=><option key={item}>{item}</option>)}</select></label>
-    <div className="modal-actions"><Button onClick={onAssist}><Sparkles size={16}/> Tailor application <ArrowRight size={15}/></Button><Button asChild variant="primary"><a href={job.url} target="_blank" rel="noreferrer">{demo?"Careers page":"Apply on website"}<ArrowUpRight size={16}/></a></Button></div>
+    {isOpen(job) && <div className="modal-actions"><Button onClick={onAssist}><Sparkles size={16}/> Tailor application <ArrowRight size={15}/></Button><Button asChild variant="primary"><a href={job.url} target="_blank" rel="noreferrer">Apply on website<ArrowUpRight size={16}/></a></Button></div>}
   </Modal>;
 }

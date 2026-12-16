@@ -43,15 +43,15 @@ export function JobCard({job,resume,country,saved,onOpen,onSave}: {
       <BrandMark brand={job.brand} company={job.company}/>
       <div className="job-text">
         <button type="button" className="job-title" onClick={onOpen}>{job.title}</button>
-        <p className="job-company">{job.company}</p>
-        <div className="job-meta"><span><MapPin size={13}/>{job.location}</span><span><BriefcaseBusiness size={13}/>{job.type}</span>{job.salary && <span><span className="dollar">$</span>{job.salary}</span>}</div>
+        <p className="job-company">{job.company}{job.provider==="simplify" && " · via Simplify"}</p>
+        <div className="job-meta"><span><MapPin size={13}/>{job.location}</span>{job.type!=="Unspecified" && <span><BriefcaseBusiness size={13}/>{job.type}</span>}{job.salary && <span><span className="dollar">$</span>{job.salary}</span>}</div>
       </div>
       <div className="card-controls">
-        <span className={`match-badge ${match.score === null ? "no-score" : match.score < 70 ? "score-low" : match.score < 90 ? "score-mid" : ""}`} title={match.sample ? "Example compatibility score" : "Resume skill compatibility"}><Sparkles size={13}/>{match.score === null ? "No score" : `${match.score}% match`}</span>
+        <span className={`match-badge ${match.score === null ? "no-score" : match.score < 70 ? "score-low" : match.score < 90 ? "score-mid" : ""}`} title="Resume skill compatibility"><Sparkles size={13}/>{match.score === null ? "No score" : `${match.score}% match`}</span>
         <button type="button" className={`icon-button bookmark-button ${saved ? "is-saved" : ""}`} aria-label={saved ? `Unsave ${job.title}` : `Save ${job.title}`} aria-pressed={saved} onClick={onSave}><Bookmark size={17}/></button>
       </div>
     </div>
-    <div className="job-footer"><div><EligibilityBadge status={eligibility.status}/><span className="job-age">{age(job.posted)}</span></div><button type="button" className="details-link" onClick={onOpen}>View details <ArrowUpRight size={14}/></button>{!job.id.startsWith("demo-") && <a className="card-apply" href={job.url} target="_blank" rel="noreferrer">Apply <ArrowUpRight size={13}/></a>}</div>
+    <div className="job-footer"><div><EligibilityBadge status={eligibility.status}/><span className="job-age">{age(job.posted)}</span></div><button type="button" className="details-link" onClick={onOpen}>View details <ArrowUpRight size={14}/></button><a className="card-apply" href={job.url} target="_blank" rel="noreferrer">Apply <ArrowUpRight size={13}/></a></div>
   </article>;
 }
 

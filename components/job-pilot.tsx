@@ -9,7 +9,6 @@ import {
 import {
   filterJobs, initialFilters, isOpen, modes, rankJobs, type Filters, type Job,
 } from "@/lib/jobs";
-import { demoJobs } from "@/lib/demo";
 import { useWorkspace } from "@/lib/store";
 import { Button } from "./ui/button";
 import { DashboardAside, DashboardHero, JobCard, SectionIntro, Stats, type PageName } from "./dashboard";
@@ -61,16 +60,15 @@ export function JobPilot({localAI,discoveryConfigured}: {localAI:boolean;discove
   const search=useRef<HTMLInputElement>(null);
   const refreshed=useRef(false);
   const {jobs,resumes,applications,country,name,theme,activeResumeId,update,track,addResume,addJobs,syncBoards}=useWorkspace();
-  const samples=useMemo(()=>demoJobs(),[]);
-  const realJobs=useMemo(()=>jobs.filter((job)=>isOpen(job)),[jobs]);
-  const showingSamples=realJobs.length===0;
-  const available=showingSamples?samples:realJobs;
-  const allJobs=useMemo(()=>[...jobs,...samples],[jobs,samples]);
+  const [feedError,setFeedError]=useState("");
+  const [limit,setLimit]=useState(30);
+  const available=useMemo(()=>jobs.filter((job)=>isOpen(job)),[jobs]);
+  const allJobs=jobs;
   const resume=resumes.find((entry)=>entry.id===activeResumeId);
   const tracked=Object.values(applications);
-  const recommendations=rankJobs(available,country,resume);
-  const dashboardJobs=(showingSamples && !resume ? recommendations.slice().sort((a,b)=>(b.match.score??0)-(a.match.score??0)) : recommendations).slice(0,3);
-  const discovered=rankJobs(filterJobs(available,filters,country),country,resume);
+  const recommendations=useMemo(()=>rankJobs(available,country,resume),[available,country,resume]);
+  const dashboardJobs=recommendations.slice(0,3);
+  const discovered=useMemo(()=>rankJobs(filterJobs(available,filters,country),country,resume),[available,filters,country,resume]).slice();
   if(sort==="Newest") discovered.sort((a,b)=>b.job.posted.localeCompare(a.job.posted));
   if(sort==="Highest salary") discovered.sort((a,b)=>((b.job.currency??"USD")===filters.currency?(b.job.salaryMax??b.job.salaryMin??0):0)-((a.job.currency??"USD")===filters.currency?(a.job.salaryMax??a.job.salaryMin??0):0));
 
@@ -89,21 +87,30 @@ export function JobPilot({localAI,discoveryConfigured}: {localAI:boolean;discove
     return ()=>clearTimeout(timer);
   },[notice]);
   const refresh=useCallback(async (announce:boolean)=>{
-    setRefreshing(true);
+    setRefreshing(true);setFeedError("");
     try {
       const response=await fetch("/api/discovery");
       const result=await response.json();
       if(!response.ok)throw new Error(result.unavailable?.length?`Could not refresh ${result.unavailable.join(", ")}.`:"Job feeds could not be refreshed.");
       if(!result.configured){if(announce)setNotice("Configure authorized job boards or import a CSV.");return;}
       const count=syncBoards(result.boards);
-      if(announce||count||result.unavailable.length)setNotice(`${count} new listing${count===1?"":"s"} found.${result.unavailable.length?` Unable to refresh ${result.unavailable.join(", ")}.`:""}`);
-    } catch(error) {if(announce)setNotice(error instanceof Error?error.message:"Refresh failed.");}
+      if(result.unavailable.length)setFeedError("Unable to refresh " + result.unavailable.join(", "));
+      if(announce)setNotice(`${count} new listing${count===1?"":"s"} found.${result.unavailable.length?` Unable to refresh ${result.unavailable.join(", ")}.`:""}`);
+    } catch(error) {setFeedError(error instanceof Error?error.message:"Refresh failed.");}
     finally {setRefreshing(false);}
   },[syncBoards]);
   useEffect(()=>{
     if(ready&&discoveryConfigured&&!refreshed.current){refreshed.current=true;void refresh(false);}
   },[ready,discoveryConfigured,refresh]);
 
+  useEffect(()=>{
+    if(!ready || !discoveryConfigured)return;
+    const timer=setInterval(()=>{if(!document.hidden)void refresh(false);}, 30*60*1000);
+    return ()=>clearInterval(timer);
+  },[ready,discoveryConfigured,refresh]);
+
+  const emptyJobs=refreshing ? <p role="status">Checking job feeds…</p> :
+    <EmptyState title="No open jobs yet" body="Import a CSV of vacancies to start matching and tracking." action={page==="Dashboard"?"Import CSV":undefined} onAction={()=>setModal("import")}/>;
   function navigate(next:PageName) {
     setPage(next);setMobile(false);setQuickMenu(false);setAlerts(false);
     if(next==="My Applications")setTrackerStatus("");
@@ -112,6 +119,7 @@ export function JobPilot({localAI,discoveryConfigured}: {localAI:boolean;discove
     window.scrollTo({top:0});
   }
   function changeFilter<K extends keyof Filters>(key:K,value:Filters[K]) {
+    setLimit(30);
     setFilters((previous)=>({...previous,[key]:value}));
   }
   function save(job:Job) {
@@ -152,13 +160,14 @@ export function JobPilot({localAI,discoveryConfigured}: {localAI:boolean;discove
           {page==="Discover Jobs"&&<div className="button-row"><Button onClick={()=>setModal("import")}><Upload size={16}/> Import CSV</Button>{discoveryConfigured&&<Button variant="primary" onClick={()=>refresh(true)} disabled={refreshing}>{refreshing?"Refreshing…":"Refresh feeds"}</Button>}</div>}
           {page==="My Resumes"&&<Button variant="primary" onClick={()=>setModal("resume")}><Upload size={16}/> Upload resume</Button>}
         </div>
+        {feedError && <div role="alert" className="notice">{feedError} Showing available workspace data. <Button disabled={refreshing} onClick={()=>refresh(true)}>Retry</Button></div>}
         {page==="Dashboard"&&<>
           <DashboardHero onDiscover={()=>navigate("Discover Jobs")} onUpload={()=>setModal("resume")}/>
           <Stats jobs={available} applications={tracked} onNavigate={navigate} onNew={()=>{navigate("Discover Jobs");setFilters({...initialFilters,days:"7"});setSort("Newest");}} onSaved={()=>{navigate("My Applications");setTrackerStatus("Saved");}}/>
           <div className="dashboard-grid">
             <section className="recommended">
-              <div className="section-head"><SectionIntro icon="sparkles" title="Recommended jobs" description="Opportunities for your next career move."/><Button onClick={()=>navigate("Discover Jobs")}>View all jobs <ArrowRight size={15}/></Button></div>
-              {showingSamples&&<div className="sample-notice"><span/> Sample listings <span className="sample-divider"/> <button type="button" onClick={()=>setModal("import")}>Import your own jobs</button></div>}
+              <div className="section-head"><SectionIntro icon="sparkles" title={resume?"Recommended jobs":"Recent openings"} description={resume?"Ranked by location eligibility, skill coverage and title relevance.":"Upload a resume for personalized ranking."}/><Button onClick={()=>navigate("Discover Jobs")}>View all jobs <ArrowRight size={15}/></Button></div>
+              {!available.length && emptyJobs}
               <div className="job-list">{dashboardJobs.map(({job})=>jobCard(job))}</div>
             </section>
             <DashboardAside jobs={allJobs} applications={tracked} resume={resume} onResume={()=>resume?navigate("My Resumes"):setModal("resume")} onTrack={()=>navigate("My Applications")} country={country}/>
@@ -178,18 +187,21 @@ export function JobPilot({localAI,discoveryConfigured}: {localAI:boolean;discove
               <label>Posting date<select value={filters.days} onChange={(event)=>changeFilter("days",event.target.value)}><option value="">Any time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
             </div><Button onClick={()=>setFilters(initialFilters)}>Clear filters</Button></div>}
           </div>
-          <div className="results-top"><p><strong>{discovered.length}</strong> {showingSamples?"sample ":""}{discovered.length===1?"job":"jobs"}</p><label className="inline-field"><ArrowDownUp size={15}/> <select aria-label="Sort jobs" value={sort} onChange={(event)=>setSort(event.target.value)}>{["Best match","Newest","Highest salary"].map((value)=><option key={value}>{value}</option>)}</select></label></div>
-          {discovered.length?<div className="job-list discover-list">{discovered.map(({job})=>jobCard(job))}</div>:<EmptyState title="No jobs match these filters" body="Try a different search or clear your filters." action="Clear filters" onAction={()=>setFilters(initialFilters)}/>}
+          <div className="results-top"><p><strong>{discovered.length}</strong> {discovered.length===1?"job":"jobs"}</p><label className="inline-field"><ArrowDownUp size={15}/> <select aria-label="Sort jobs" value={sort} onChange={(event)=>setSort(event.target.value)}>{["Best match","Newest","Highest salary"].map((value)=><option key={value}>{value}</option>)}</select></label></div>
+          {!available.length?emptyJobs:discovered.length?<><div className="job-list discover-list">{discovered.slice(0,limit).map(({job})=>jobCard(job))}</div>{limit<discovered.length && <Button onClick={()=>setLimit(limit+30)}>Show more jobs</Button>}</>:<EmptyState title="No jobs match these filters" body="Try a different search or clear your filters." action="Clear filters" onAction={()=>setFilters(initialFilters)}/>}
         </div>}
         {page==="My Applications"&&<Tracker key={trackerStatus} initialStatus={trackerStatus} jobs={allJobs} applications={tracked} onOpen={setDetail} onDiscover={()=>navigate("Discover Jobs")}/>}
         {page==="My Resumes"&&<Resumes resumes={resumes} activeResumeId={activeResumeId} onUpload={()=>setModal("resume")}/>}
-        {page==="AI Assistant"&&<Assistant key={assistantJob} jobs={allJobs} resumes={resumes} activeResumeId={activeResumeId} initialJob={assistantJob} localAI={localAI} onUpload={()=>setModal("resume")}/>}
+        {page==="AI Assistant"&&<Assistant key={assistantJob} jobs={available} resumes={resumes} activeResumeId={activeResumeId} initialJob={assistantJob} localAI={localAI} onUpload={()=>setModal("resume")}/>}
         {page==="Settings"&&<Settings/>}
       </main>
     </div>
-    {modal==="resume"&&<UploadResume onClose={()=>setModal(null)} onAdd={(entry)=>{addResume(entry);setModal(null);setNotice("Resume uploaded. Job scores are updated.");}}/>}
-    {modal==="import"&&<ImportJobs onClose={()=>setModal(null)} onImport={(entries)=>{setPage("Discover Jobs");setFilters(initialFilters);return addJobs(entries);}}/>}
-    {detail&&<JobDetails job={detail} resume={resume} country={country} status={applications[detail.id]?.status} onStatus={(status)=>track(detail,status)} onClose={()=>setDetail(undefined)} onAssist={()=>{setAssistantJob(detail.id);setDetail(undefined);setPage("AI Assistant");window.scrollTo({top:0});}}/>}
+    {modal==="resume"&&<UploadResume onClose={()=>setModal(null)} onAdd={(entry)=>{addResume(entry);setModal(null);setNotice("Resume uploaded. Job ranking is updated.");}}/>}
+    {modal==="import"&&<ImportJobs onClose={()=>setModal(null)} onImport={(entries)=>{setPage("Discover Jobs");setFilters(initialFilters);setSort("Best match");return addJobs(entries);}}/>}
+    {detail&&<JobDetails job={detail} resume={resume} country={country} status={applications[detail.id]?.status} onEdit={(updated)=>{
+      update({jobs:jobs.map((job)=>job.id===updated.id?updated:job)});
+      setDetail(updated);
+    }} onStatus={(status)=>track(detail,status)} onClose={()=>setDetail(undefined)} onAssist={()=>{setAssistantJob(detail.id);setDetail(undefined);setPage("AI Assistant");window.scrollTo({top:0});}}/>}
     {notice&&<div className="toast" role="status"><Check size={17}/>{notice}<button type="button" aria-label="Dismiss message" onClick={()=>setNotice("")}><X size={16}/></button></div>}
   </div>;
 }
