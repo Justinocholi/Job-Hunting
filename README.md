@@ -56,7 +56,7 @@ JobPilot discards the original file after processing and does not send resume da
 
 ## Architecture and reference review
 
-Next.js route handlers parse PDF/DOCX, fetch authorized job feeds, and talk to LocalAI. TypeScript and Zod handle validation, matching, and normalized job records. Zustand holds browser state. The responsive UI uses Tailwind, Shadcn-style primitives, and Lucide. Supabase is optional for authenticated snapshots. The current workflow runs in Next.js without a separate Python service.
+The browser reads PDF and DOCX files locally. The dev and build scripts copy the bundled PDF worker to the public directory. Next.js route handlers also support direct multipart uploads, fetch authorized job feeds, and talk to LocalAI. TypeScript and Zod handle validation, matching, and normalized job records. Zustand holds browser state. The responsive UI uses Tailwind, Shadcn-style primitives, and Lucide. Supabase is optional for authenticated snapshots. The current workflow runs in Next.js without a separate Python service.
 
 - [AI Job Search](https://github.com/ai-job-search-dev/ai-job-search) informed the evaluate, tailor, and review sequence. JobPilot implements its own scoring, templates, and manual review.
 - [Crawl4AI](https://github.com/unclecode/crawl4ai) was reviewed for structured career-page extraction. The MVP connects through the Greenhouse and Lever public APIs for authorized employers and does not need a crawler.

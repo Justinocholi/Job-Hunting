@@ -2,6 +2,11 @@ import { expect, test } from "@playwright/test";
 import { csvTemplate } from "../lib/csv";
 
 test("desktop workflow imports a job, matches a PDF, tracks, schedules and downloads drafts",async ({page})=>{
+  let uploads = 0;
+  await page.route("**/api/resumes", route => {
+    uploads++;
+    return route.fulfill({status: 500, body: ""});
+  });
   await page.route("**/api/discovery",route=>route.fulfill({json:{configured:true,boards:[],unavailable:[]}}));
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-theme","light");
@@ -66,6 +71,7 @@ test("desktop workflow imports a job, matches a PDF, tracks, schedules and downl
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("heading",{name:"Engineering profile"})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Design profile"})).toBeVisible();
+  expect(uploads).toBe(0);
   await page.getByRole("button",{name:"Use for matching"}).click();
   await expect(page.locator(".resume-card").filter({hasText:"Design profile"}).getByText("Active for matching")).toBeVisible();
 });
@@ -99,6 +105,15 @@ test("mobile navigation, search, dark mode and location preferences work without
 test("document API rejects unsupported files",async ({request})=>{
   const bad=await request.post("/api/resumes",{multipart:{resume:{name:"resume.pdf",mimeType:"application/pdf",buffer:Buffer.from("Not a PDF")}}});
   expect(bad.status()).toBe(415);
+  expect(await bad.json()).toEqual({error:"Choose a valid PDF or DOCX file."});
+  for (const extension of ["pdf","docx"]) {
+    const file = await import("node:fs/promises").then(fs => fs.readFile("tests/fixtures/resume." + extension));
+    const response = await request.post("/api/resumes", {
+      multipart: {resume: {name: "cv." + extension, mimeType: "application/octet-stream", buffer: file}},
+    });
+    expect(response.status()).toBe(200);
+    expect((await response.json()).skills).toContain("Figma");
+  }
 });
 
 test("a feed failure shows recovery actions and no example listings",async ({page})=>{

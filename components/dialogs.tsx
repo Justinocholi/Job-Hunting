@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowUpRight, Download, FileText, Globe2, Sparkles, Upload, X } from "lucide-react";
 import { extractSkills, isOpen, assessEligibility, matchJob, statuses, type Job, type Resume, type Status } from "@/lib/jobs";
+import { readResume, ResumeError } from "@/lib/read-resume";
 import { csvTemplate, parseJobsCsv } from "@/lib/csv";
 import { BrandMark, EligibilityBadge } from "./dashboard";
 import { Button } from "./ui/button";
@@ -34,17 +35,16 @@ export function Modal({title,onClose,children}: {title:string;onClose:()=>void;c
 export function UploadResume({onClose,onAdd}: {onClose:()=>void;onAdd:(resume:Resume)=>void}) {
   const [busy,setBusy]=useState(false), [error,setError]=useState("");
   return <Modal title="Upload resume" onClose={onClose}>
-    <p className="muted">Upload a text-based PDF or DOCX. JobPilot extracts skills, experience, education, and qualifications.</p>
+    <p className="muted">Upload a text-based PDF or DOCX. Your browser extracts skills, experience, education, and qualifications.</p>
     <form className="stack-form" onSubmit={async (event)=>{
       event.preventDefault();
       const data=new FormData(event.currentTarget);
       setBusy(true);setError("");
       try {
-        const response=await fetch("/api/resumes",{method:"POST",body:data});
-        const result=await response.json();
-        if(!response.ok) throw new Error(result.error);
-        onAdd(result);
-      } catch (error) {setError(error instanceof Error ? error.message : "Upload failed.");}
+        onAdd(await readResume(data));
+      } catch (error) {
+        setError(error instanceof ResumeError ? error.message : "Could not add your resume. Check browser storage and try again.");
+      }
       finally {setBusy(false);}
     }}>
       <label>Resume name <input name="name" placeholder="e.g. Product design resume" maxLength={150}/></label>
